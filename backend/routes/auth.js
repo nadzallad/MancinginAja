@@ -16,66 +16,110 @@ export default async function authRoutes(fastify, options) {
   // =========================
   // REGISTER USER
   // =========================
+  // =========================
+  // REGISTER USER
+  // =========================
   fastify.post('/register', async (request, reply) => {
-    // Ambil data dari body request
-    const { nama, email, password, domisili, tanggal_lahir, jenis_kelamin } = request.body;
+    const {
+      nama,
+      email,
+      password,
+      domisili,
+      tanggal_lahir,
+      jenis_kelamin
+    } = request.body || {};
 
-    // Buat koneksi ke database
-    const connection = await createConnection();
+    let connection;
 
     try {
-      // Cek apakah email sudah terdaftar di database
+      // Validasi data wajib
+      if (!nama || !email || !password) {
+        return reply.status(400).send({
+          error: 'Nama, email, dan password wajib diisi'
+        });
+      }
+
+      // Normalisasi tanggal lahir
+      const formattedDate = tanggal_lahir
+        ? String(tanggal_lahir).slice(0, 10)
+        : null;
+
+      // Validasi format tanggal YYYY-MM-DD
+      if (
+        formattedDate &&
+        !/^\d{4}-\d{2}-\d{2}$/.test(formattedDate)
+      ) {
+        return reply.status(400).send({
+          error: 'Format tanggal lahir tidak valid'
+        });
+      }
+
+      connection = await createConnection();
+
+      // Cek email yang sudah terdaftar
       const [existing] = await connection.execute(
         'SELECT id FROM user WHERE email = ?',
         [email]
       );
 
-      // Jika email sudah ada, hentikan proses
       if (existing.length > 0) {
-        return reply.status(400).send({ error: 'Email sudah terdaftar' });
+        return reply.status(400).send({
+          error: 'Email sudah terdaftar'
+        });
       }
 
-      // Hash password sebelum disimpan ke database
+      // Hash password
       const hashedPassword = await bcrypt.hash(password, 10);
 
-      // Insert data user baru ke database
+      // Simpan user
       const [result] = await connection.execute(
-        `INSERT INTO user (nama, email, password, domisili, tanggal_lahir, jenis_kelamin)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [nama, email, hashedPassword, domisili, tanggal_lahir, jenis_kelamin]
+        `INSERT INTO user
+      (nama, email, password, domisili, tanggal_lahir, jenis_kelamin)
+      VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          nama.trim(),
+          email.trim().toLowerCase(),
+          hashedPassword,
+          domisili || null,
+          formattedDate,
+          jenis_kelamin || null
+        ]
       );
 
-      // Buat token JWT dengan payload userId dan masa berlaku 3 hari
+      // Buat JWT
       const token = jwt.sign(
         { userId: result.insertId },
         JWT_SECRET,
-        { expiresIn: '3d' } 
+        { expiresIn: '3d' }
       );
-      
-      // Kirim response sukses beserta token dan data user
-      reply.send({
+
+      return reply.send({
         message: 'Registrasi berhasil',
         token,
         user: {
           id: result.insertId,
           nama,
           email,
-          domisili,
-          tanggal_lahir,
-          jenis_kelamin
+          domisili: domisili || null,
+          tanggal_lahir: formattedDate,
+          jenis_kelamin: jenis_kelamin || null
         }
       });
 
     } catch (error) {
-      // Tangani error server
       console.error('Register error:', error);
-      reply.status(500).send({ error: 'Internal server error' });
+
+      return reply.status(500).send({
+        error: 'Internal server error',
+        detail: error.message
+      });
+
     } finally {
-      // Tutup koneksi database
-      await connection.end();
+      if (connection) {
+        await connection.end();
+      }
     }
   });
-
 
   // =========================
   // LOGIN USER

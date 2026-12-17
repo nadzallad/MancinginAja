@@ -43,7 +43,7 @@ type FieldMapType = {
   domisili: keyof BiodataType;
 };
 
-const WILAYAH_API = 'https://www.emsifa.com/api-wilayah-indonesia/v2';
+const WILAYAH_API = 'https://www.emsifa.com/api-wilayah-indonesia/api';
 
 const BiodataDiri: React.FC = () => {
   const router = useRouter();
@@ -125,109 +125,122 @@ const BiodataDiri: React.FC = () => {
   };
 
   // MENGISI DROPDOWN BERDASARKAN DOMISILI DATABASE
-  const loadSavedDomisili = async (domisili: string) => {
-    try {
-      setLoadingWilayah(true);
+ 
+const loadSavedDomisili = async (domisili: string) => {
+  try {
+    setLoadingWilayah(true);
 
-      // Format database:
-      // Desa, Kecamatan, Kabupaten, Provinsi
-      const parts = domisili
-        .split(',')
-        .map((item) => item.trim());
+    // Format: Desa, Kecamatan, Kabupaten, Provinsi
+    const parts = domisili
+      .split(',')
+      .map((item) => item.trim());
 
-      // Muat daftar provinsi terlebih dahulu
-      const provinsiData = await fetchWilayah('provinces.json');
-      setProvinsiList(provinsiData);
-
-      if (parts.length !== 4) {
-        console.warn('Format domisili tidak sesuai:', domisili);
-        return;
-      }
-
-      const [namaDesa, namaKecamatan, namaKabupaten, namaProvinsi] =
-        parts;
-
-      const normalize = (value: string) =>
-        value.trim().toLowerCase();
-
-      // Cari provinsi
-      const provinsi = provinsiData.find(
-        (item) => normalize(item.name) === normalize(namaProvinsi)
-      );
-
-      if (!provinsi) {
-        console.warn('Provinsi tidak ditemukan:', namaProvinsi);
-        return;
-      }
-
-      setProvinsiId(provinsi.id);
-
-      // Cari kabupaten/kota
-      const kabupatenData = await fetchWilayah(
-        `regencies/${provinsi.id}.json`
-      );
-      setKabupatenList(kabupatenData);
-
-      const kabupaten = kabupatenData.find(
-        (item) => normalize(item.name) === normalize(namaKabupaten)
-      );
-
-      if (!kabupaten) {
-        console.warn('Kabupaten tidak ditemukan:', namaKabupaten);
-        return;
-      }
-
-      setKabupatenId(kabupaten.id);
-
-      // Cari kecamatan
-      const kecamatanData = await fetchWilayah(
-        `districts/${kabupaten.id}.json`
-      );
-      setKecamatanList(kecamatanData);
-
-      const kecamatan = kecamatanData.find(
-        (item) => normalize(item.name) === normalize(namaKecamatan)
-      );
-
-      if (!kecamatan) {
-        console.warn('Kecamatan tidak ditemukan:', namaKecamatan);
-        return;
-      }
-
-      setKecamatanId(kecamatan.id);
-
-      // Cari desa/kelurahan
-      const desaData = await fetchWilayah(
-        `villages/${kecamatan.id}.json`
-      );
-      setDesaList(desaData);
-
-      const desa = desaData.find(
-        (item) => normalize(item.name) === normalize(namaDesa)
-      );
-
-      if (!desa) {
-        console.warn('Desa tidak ditemukan:', namaDesa);
-        return;
-      }
-
-      setDesaId(desa.id);
-
-      // Data awal bukan perubahan pengguna
-      setWilayahChanged(false);
-
-      console.log('Dropdown domisili berhasil diisi:', {
-        provinsi: provinsi.name,
-        kabupaten: kabupaten.name,
-        kecamatan: kecamatan.name,
-        desa: desa.name,
-      });
-    } catch (error) {
-      console.error('Gagal mengisi domisili tersimpan:', error);
-    } finally {
-      setLoadingWilayah(false);
+    if (parts.length !== 4) {
+      console.warn('Format domisili tidak sesuai:', domisili);
+      return;
     }
-  };
+
+    const [namaDesa, namaKecamatan, namaKabupaten, namaProvinsi] = parts;
+
+    // Normalisasi nama: mengabaikan kapitalisasi, spasi,
+    // tanda baca, dan perbedaan penulisan sederhana.
+    const normalize = (value: string) =>
+      value
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+
+    // Memuat provinsi
+    const provinsiData = await fetchWilayah('provinces.json');
+    setProvinsiList(provinsiData);
+
+    const provinsi = provinsiData.find(
+      (item) => normalize(item.name) === normalize(namaProvinsi)
+    );
+
+    if (!provinsi) {
+      console.warn('Provinsi tidak ditemukan:', namaProvinsi);
+      console.log('Daftar provinsi:', provinsiData);
+      return;
+    }
+
+    setProvinsiId(provinsi.id);
+
+    // Memuat kabupaten/kota
+    const kabupatenData = await fetchWilayah(
+      `regencies/${provinsi.id}.json`
+    );
+    setKabupatenList(kabupatenData);
+
+    const kabupaten = kabupatenData.find(
+      (item) => normalize(item.name) === normalize(namaKabupaten)
+    );
+
+    if (!kabupaten) {
+      console.warn('Kabupaten tidak ditemukan:', namaKabupaten);
+      console.log('Daftar kabupaten:', kabupatenData);
+      return;
+    }
+
+    setKabupatenId(kabupaten.id);
+
+    // Memuat kecamatan
+    const kecamatanData = await fetchWilayah(
+      `districts/${kabupaten.id}.json`
+    );
+    setKecamatanList(kecamatanData);
+
+    const kecamatan = kecamatanData.find(
+      (item) => normalize(item.name) === normalize(namaKecamatan)
+    );
+
+    if (!kecamatan) {
+      console.warn('Kecamatan tidak ditemukan:', namaKecamatan);
+      console.log(
+        'Daftar kecamatan yang tersedia:',
+        kecamatanData.map((item) => item.name)
+      );
+      return;
+    }
+
+    setKecamatanId(kecamatan.id);
+
+    // Memuat desa/kelurahan
+    const desaData = await fetchWilayah(
+      `villages/${kecamatan.id}.json`
+    );
+    setDesaList(desaData);
+
+    const desa = desaData.find(
+      (item) => normalize(item.name) === normalize(namaDesa)
+    );
+
+    if (!desa) {
+      console.warn('Desa tidak ditemukan:', namaDesa);
+      console.log('Daftar desa:', desaData);
+      return;
+    }
+
+    setDesaId(desa.id);
+
+    setWilayahChanged(false);
+
+    console.log('Dropdown domisili berhasil diisi:', {
+      provinsi: provinsi.name,
+      kabupaten: kabupaten.name,
+      kecamatan: kecamatan.name,
+      desa: desa.name,
+    });
+
+  } catch (error) {
+    console.error('Gagal mengisi domisili tersimpan:', error);
+  } finally {
+    setLoadingWilayah(false);
+  }
+};
+
 
   // MEMUAT DATA PENGGUNA
   const loadUserData = async () => {
