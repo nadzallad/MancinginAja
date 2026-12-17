@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { requireLogin } from "../utils/requireLogin";
 import { Platform } from "react-native";
+import MapView, { Marker } from "react-native-maps";
 
 const BASE_URL =
   Platform.OS === "web"
@@ -26,6 +27,8 @@ interface Pemancingan {
   harga_per_jam: number;
   rating: number;
   image: string;
+  latitude: number;
+  longitude: number;
 }
 
 interface Keranjang {
